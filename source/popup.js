@@ -1,10 +1,14 @@
-// popup.js – YouTube Abo-Lesezeichen Popup
+// popup.js – YouTube Feed Bookmark Popup
 
 const app = document.getElementById("app");
 let currentTab = null;
 
+function t(key) {
+  return browser.i18n.getMessage(key) || key;
+}
+
 function formatDate(ts) {
-  return new Date(ts).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return new Date(ts).toLocaleDateString(browser.i18n.getAcceptLanguages()[0] || "en", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function escapeHtml(str) {
@@ -26,8 +30,6 @@ async function getState() {
   return { bookmarks, seen };
 }
 
-// ── Vollständiges initiales Rendern ───────────────────────────────────────
-
 async function render() {
   app.innerHTML = "";
   currentTab = await getCurrentTab();
@@ -39,16 +41,16 @@ async function render() {
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
         </svg>
-        <p>Diese Erweiterung funktioniert nur auf der<br/>YouTube-Abonnements-Seite.</p>
-        <a class="btn-goto" href="https://www.youtube.com/feed/subscriptions" target="_blank">Zur Aboseite</a>
+        <p>${t("wrongPage")}</p>
+        <a class="btn-goto" href="https://www.youtube.com/feed/subscriptions" target="_blank">${t("goToSubsPage")}</a>
       </div>`;
     return;
   }
 
   const { bookmarks, seen } = await getState();
-  const ok = Object.keys(bookmarks).length >= 0; // content script erreichbar
+  const ok = Object.keys(bookmarks).length >= 0;
   if (!ok) {
-    app.innerHTML = `<div class="empty"><p>Seite neu laden, damit die Erweiterung aktiv wird.</p></div>`;
+    app.innerHTML = `<div class="empty"><p>${t("reloadPage")}</p></div>`;
     return;
   }
 
@@ -56,46 +58,42 @@ async function render() {
   const badgeMode = seen.__badgeMode || "global";
   const entries = Object.values(bookmarks).sort((a, b) => b.savedAt - a.savedAt);
 
-  // ── Status-Bar ──
   const statusBar = document.createElement("div");
   statusBar.className = "status-bar";
   statusBar.innerHTML = `
-    <span class="status-count"><span id="bm-count">${entries.length}</span> Lesezeichen</span>
-    <button class="btn-clear-seen" id="btn-clear-seen">Neue zurücksetzen</button>
+    <span class="status-count"><span id="bm-count">${entries.length}</span> ${t("bookmarks")}</span>
+    <button class="btn-clear-seen" id="btn-clear-seen">${t("clearSeen")}</button>
   `;
   app.appendChild(statusBar);
 
-  // ── Badge Controls ──
   const badgeControls = document.createElement("div");
   badgeControls.className = "badge-controls";
   badgeControls.innerHTML = `
     <div class="badge-toggle">
-      <span class="badge-toggle-label">NEU-Badges anzeigen</span>
+      <span class="badge-toggle-label">${t("showBadges")}</span>
       <button class="toggle-btn ${badgesDisabled ? "" : "active"}" id="btn-badge-toggle">
         <span class="toggle-knob"></span>
       </button>
     </div>
     <div class="badge-mode ${badgesDisabled ? "disabled" : ""}" id="badge-mode-row">
-      <span class="badge-toggle-label">Badge-Modus</span>
+      <span class="badge-toggle-label">${t("badgeMode")}</span>
       <div class="mode-switcher">
-        <button class="mode-btn ${badgeMode === "global" ? "active" : ""}" id="btn-mode-global">Alle Videos</button>
-        <button class="mode-btn ${badgeMode === "channel" ? "active" : ""}" id="btn-mode-channel">Pro Kanal</button>
+        <button class="mode-btn ${badgeMode === "global" ? "active" : ""}" id="btn-mode-global">${t("allVideos")}</button>
+        <button class="mode-btn ${badgeMode === "channel" ? "active" : ""}" id="btn-mode-channel">${t("perChannel")}</button>
       </div>
     </div>
   `;
   app.appendChild(badgeControls);
 
-  // ── Lesezeichen-Liste ──
   const listWrap = document.createElement("div");
   listWrap.id = "bookmark-list-wrap";
   app.appendChild(listWrap);
   renderList(entries, listWrap);
 
-  // ── Diagnose ──
   const debugBtn = document.createElement("button");
   debugBtn.id = "btn-debug";
   debugBtn.className = "btn-debug";
-  debugBtn.textContent = "▸ Diagnose";
+  debugBtn.textContent = t("diagnosis");
   app.appendChild(debugBtn);
 
   const debugOut = document.createElement("pre");
@@ -103,16 +101,13 @@ async function render() {
   debugOut.style.display = "none";
   app.appendChild(debugOut);
 
-  // ── Events ──
   document.getElementById("btn-clear-seen").addEventListener("click", async () => {
     await browser.tabs.sendMessage(currentTab.id, { action: "clearSeen" });
-    // Nur Zähler/Badges neu laden, kein Flackern
     const { seen: newSeen } = await getState();
-    // Badge-Mode Buttons bleiben, nur visuelles Feedback
     const btn = document.getElementById("btn-clear-seen");
-    btn.textContent = "Zurückgesetzt ✓";
+    btn.textContent = t("resetSuccess");
     btn.disabled = true;
-    setTimeout(() => { btn.textContent = "Neue zurücksetzen"; btn.disabled = false; }, 1500);
+    setTimeout(() => { btn.textContent = t("clearSeen"); btn.disabled = false; }, 1500);
   });
 
   document.getElementById("btn-badge-toggle").addEventListener("click", async () => {
@@ -142,13 +137,13 @@ async function render() {
       const bm = await browser.tabs.sendMessage(currentTab.id, { action: "getBookmarks" });
       const sv = await browser.tabs.sendMessage(currentTab.id, { action: "getSeenVideos" }) || {};
       const bmList = Object.values(bm || {});
-      let txt = `LESEZEICHEN (${bmList.length}):\n`;
+      let txt = `${t("bookmarksList")} (${bmList.length}):\n`;
       bmList.forEach(b => { txt += `[${b.videoId}]\nKanal: ${b.channelHref}\n\n`; });
-      txt += `SEEN: ${Object.keys(sv).filter(k => !k.startsWith("__")).length} Videos\n`;
+      txt += `${t("seenVideos")}: ${Object.keys(sv).filter(k => !k.startsWith("__")).length} Videos\n`;
       txt += `badgesDisabled: ${!!sv.__badgesDisabled}\n`;
       txt += `badgeMode: ${sv.__badgeMode || "global"}`;
       out.textContent = txt;
-    } catch(e) { out.textContent = "Fehler: " + e.message; }
+    } catch(e) { out.textContent = "Error: " + e.message; }
     out.style.display = "block";
   });
 }
@@ -160,7 +155,7 @@ function renderList(entries, container) {
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
           <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/>
         </svg>
-        <p>Noch keine Lesezeichen gesetzt.<br/>Hover über ein Video → Lesezeichen-Symbol klicken.</p>
+        <p>${t("noBookmarks")}</p>
       </div>`;
     return;
   }
@@ -185,7 +180,7 @@ function renderList(entries, container) {
           ${escapeHtml(bm.title)}
         </a>
         <div class="bookmark-channel">${escapeHtml(bm.channel)}</div>
-        <div class="bookmark-date">Gesetzt am ${formatDate(bm.savedAt)}</div>
+        <div class="bookmark-date">${t("savedOn")} ${formatDate(bm.savedAt)}</div>
       </div>
       <div class="item-actions">
         <button class="btn-goto-video" data-videoid="${escapeHtml(bm.videoId)}">
@@ -205,11 +200,9 @@ function renderList(entries, container) {
 
   container.appendChild(list);
 
-  // Events direkt auf Items – kein re-render
   container.querySelectorAll(".btn-remove").forEach((btn) => {
     btn.addEventListener("click", async () => {
       await browser.tabs.sendMessage(currentTab.id, { action: "removeBookmark", videoId: btn.dataset.videoid });
-      // Item aus DOM entfernen statt alles neu zu rendern
       btn.closest(".bookmark-item").remove();
       const remaining = container.querySelectorAll(".bookmark-item").length;
       document.getElementById("bm-count").textContent = remaining;
@@ -224,7 +217,7 @@ function renderList(entries, container) {
         window.close();
       } else {
         btn.style.color = "#ff4444";
-        btn.title = "Video nicht sichtbar – weiter nach unten scrollen";
+        btn.title = t("videoNotVisible");
       }
     });
   });
