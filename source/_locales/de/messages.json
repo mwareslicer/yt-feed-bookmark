@@ -1,0 +1,71 @@
+{
+  "extensionName": {
+    "message": "YouTube Feed Bookmark"
+  },
+  "extensionDescription": {
+    "message": "Markiere Videos im YouTube Feed als Lesezeichen, um neue Uploads leicht zu erkennen."
+  },
+  "extensionTitle": {
+    "message": "YouTube Abo-Lesezeichen"
+  },
+  "headerTitle": {
+    "message": "Abo-Lesezeichen"
+  },
+  "headerSubtitle": {
+    "message": "YouTube Subscription Tracker"
+  },
+  "bookmarks": {
+    "message": "Lesezeichen"
+  },
+  "clearSeen": {
+    "message": "Neue zurücksetzen"
+  },
+  "showBadges": {
+    "message": "NEU-Badges anzeigen"
+  },
+  "badgeMode": {
+    "message": "Badge-Modus"
+  },
+  "allVideos": {
+    "message": "Alle Videos"
+  },
+  "perChannel": {
+    "message": "Pro Kanal"
+  },
+  "resetSuccess": {
+    "message": "Zurückgesetzt ✓"
+  },
+  "noBookmarks": {
+    "message": "Noch keine Lesezeichen gesetzt.<br/>Hover über ein Video → Lesezeichen-Symbol klicken."
+  },
+  "savedOn": {
+    "message": "Gesetzt am"
+  },
+  "diagnosis": {
+    "message": "▸ Diagnose"
+  },
+  "videoNotVisible": {
+    "message": "Video nicht sichtbar – weiter nach unten scrollen"
+  },
+  "bookmarksList": {
+    "message": "LESEZEICHEN"
+  },
+  "seenVideos": {
+    "message": "SEEN"
+  },
+  "newBadge": {
+    "message": "NEU"
+  },
+  "wrongPage": {
+    "message": "Diese Erweiterung funktioniert nur auf der<br/>YouTube-Abonnements-Seite."
+  },
+  "goToSubsPage": {
+    "message": "Zur Aboseite"
+  },
+  "reloadPage": {
+    "message": "Seite neu laden, damit die Erweiterung aktiv wird."
+  },
+  "unknownVideo": {
+    "message": "Unbekanntes Video"
+  }
+}
