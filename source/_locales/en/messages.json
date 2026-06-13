@@ -1,0 +1,71 @@
+{
+  "extensionName": {
+    "message": "YouTube Feed Bookmark"
+  },
+  "extensionDescription": {
+    "message": "Mark videos on the YouTube feed as bookmarks to easily identify new uploads."
+  },
+  "extensionTitle": {
+    "message": "YouTube Subscriptions Bookmark"
+  },
+  "headerTitle": {
+    "message": "Subscription Bookmarks"
+  },
+  "headerSubtitle": {
+    "message": "YouTube Subscription Tracker"
+  },
+  "bookmarks": {
+    "message": "bookmarks"
+  },
+  "clearSeen": {
+    "message": "Reset New"
+  },
+  "showBadges": {
+    "message": "Show NEW badges"
+  },
+  "badgeMode": {
+    "message": "Badge Mode"
+  },
+  "allVideos": {
+    "message": "All Videos"
+  },
+  "perChannel": {
+    "message": "Per Channel"
+  },
+  "resetSuccess": {
+    "message": "Reset ✓"
+  },
+  "noBookmarks": {
+    "message": "No bookmarks set yet.<br/>Hover over a video → click bookmark icon."
+  },
+  "savedOn": {
+    "message": "Saved on"
+  },
+  "diagnosis": {
+    "message": "▸ Diagnosis"
+  },
+  "videoNotVisible": {
+    "message": "Video not visible – scroll further down"
+  },
+  "bookmarksList": {
+    "message": "BOOKMARKS"
+  },
+  "seenVideos": {
+    "message": "SEEN"
+  },
+  "newBadge": {
+    "message": "NEW"
+  },
+  "wrongPage": {
+    "message": "This extension only works on the<br/>YouTube subscriptions page."
+  },
+  "goToSubsPage": {
+    "message": "Go to subscriptions page"
+  },
+  "reloadPage": {
+    "message": "Reload page for extension to activate."
+  },
+  "unknownVideo": {
+    "message": "Unknown video"
+  }
+}
