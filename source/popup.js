@@ -8,7 +8,8 @@ function t(key) {
 }
 
 function formatDate(ts) {
-  return new Date(ts).toLocaleDateString(browser.i18n.getAcceptLanguages()[0] || "en", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const locale = browser.i18n.getUILanguage() || "en";
+  return new Date(ts).toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 // Set translated header elements
@@ -30,7 +31,7 @@ async function getState() {
   try {
     bookmarks = await browser.tabs.sendMessage(currentTab.id, { action: "getBookmarks" }) || {};
     seen = await browser.tabs.sendMessage(currentTab.id, { action: "getSeenVideos" }) || {};
-  } catch (e) {}
+  } catch (e) { }
   return { bookmarks, seen };
 }
 
@@ -141,13 +142,15 @@ async function render() {
       const bm = await browser.tabs.sendMessage(currentTab.id, { action: "getBookmarks" });
       const sv = await browser.tabs.sendMessage(currentTab.id, { action: "getSeenVideos" }) || {};
       const bmList = Object.values(bm || {});
+      const locale = browser.i18n.getUILanguage() || "en";
       let txt = `${t("bookmarksList")} (${bmList.length}):\n`;
       bmList.forEach(b => { txt += `[${b.videoId}]\nKanal: ${b.channelHref}\n\n`; });
       txt += `${t("seenVideos")}: ${Object.keys(sv).filter(k => !k.startsWith("__")).length} Videos\n`;
       txt += `badgesDisabled: ${!!sv.__badgesDisabled}\n`;
-      txt += `badgeMode: ${sv.__badgeMode || "global"}`;
+      txt += `badgeMode: ${sv.__badgeMode || "global"}\n`;
+      txt += `locale: ${locale}`;
       out.textContent = txt;
-    } catch(e) { out.textContent = "Error: " + e.message; }
+    } catch (e) { out.textContent = "Error: " + e.message; }
     out.style.display = "block";
   });
 }
