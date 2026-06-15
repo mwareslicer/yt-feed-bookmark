@@ -11,6 +11,10 @@ function formatDate(ts) {
   return new Date(ts).toLocaleDateString(browser.i18n.getAcceptLanguages()[0] || "en", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+// Set translated header elements
+document.getElementById("header-title").textContent = t("headerTitle");
+document.getElementById("header-subtitle").textContent = t("headerSubtitle");
+
 function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
