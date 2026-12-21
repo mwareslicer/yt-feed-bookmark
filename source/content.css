@@ -97,3 +97,10 @@ ytd-rich-item-renderer.ytbm-highlight {
   border-radius: 8px;
   animation: ytbm-highlight-pulse 1.0s ease 2;
 }
+
+/* ── Fehler beim Speichern (z. B. Sync-Speicher voll) ── */
+.ytbm-btn.ytbm-error {
+  opacity: 1 !important;
+  color: #fff;
+  background: #ff0000;
+}

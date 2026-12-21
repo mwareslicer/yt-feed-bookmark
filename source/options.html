@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title data-i18n="optionsTitle">YouTube Feed Bookmark</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+
+    body {
+      background: #0f0f0f;
+      color: #f1f1f1;
+      font-family: "Segoe UI", "Roboto", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    main {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+    }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .page-icon {
+      width: 36px;
+      height: 36px;
+      background: #ff0000;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .page-icon svg { width: 20px; height: 20px; color: #fff; }
+    .page-header h1 { font-size: 20px; font-weight: 600; color: #fff; }
+    .page-header p { font-size: 12px; color: #888; }
+
+    .card {
+      background: #161616;
+      border: 1px solid #272727;
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 { font-size: 15px; font-weight: 600; color: #fff; margin-bottom: 12px; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .label { font-size: 14px; color: #e0e0e0; }
+
+    .hint, .status {
+      font-size: 12px;
+      color: #999;
+      margin-top: 10px;
+      white-space: pre-line;
+    }
+
+    .status { color: #bbb; }
+
+    /* Schalter (wie im Popup) */
+    .toggle-btn {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      background: #333;
+      border: none;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: background 0.2s;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .toggle-btn:disabled { opacity: 0.5; cursor: default; }
+    .toggle-btn.active { background: #ff0000; }
+    .toggle-knob {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+      display: block;
+    }
+    .toggle-btn.active .toggle-knob { transform: translateX(18px); }
+
+    /* Speicher-Anzeige */
+    .meter {
+      height: 6px;
+      background: #262626;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .meter > div { height: 100%; width: 0; background: #3ea6ff; border-radius: 3px; }
+    .meter.warn > div { background: #ff9800; }
+
+    /* Buttons */
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+    .btn {
+      padding: 7px 14px;
+      font-size: 13px;
+      font-family: inherit;
+      background: #222;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      color: #e0e0e0;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover:not(:disabled) { background: #2c2c2c; border-color: #555; }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .btn.primary { background: #ff0000; border-color: #ff0000; color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #cc0000; border-color: #cc0000; }
+    .btn.danger:hover:not(:disabled) { border-color: #ff4444; color: #ff6b6b; }
+
+    /* Import-Vorschau */
+    .import-preview {
+      margin-top: 16px;
+      padding: 14px 16px;
+      background: #0f0f0f;
+      border: 1px solid #2a2a2a;
+      border-radius: 8px;
+    }
+    .import-preview p { font-size: 13px; color: #ddd; white-space: pre-line; }
+    .import-preview .warn { margin-top: 8px; color: #ff9800; font-size: 12px; }
+
+    /* Meldungen */
+    .notice {
+      margin-top: 14px;
+      padding: 9px 12px;
+      font-size: 13px;
+      border-radius: 6px;
+      background: #1e1e1e;
+      border: 1px solid #333;
+      color: #ddd;
+      white-space: pre-line;
+    }
+    .notice.ok { border-color: #2e7d32; background: #14231a; color: #a5d6a7; }
+    .notice.error { border-color: #c62828; background: #261414; color: #ef9a9a; }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div class="page-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
+        </svg>
+      </div>
+      <div>
+        <h1 data-i18n="optionsHeading">Settings</h1>
+        <p id="version"></p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2 data-i18n="syncHeading">Browser sync</h2>
+      <div class="row">
+        <span class="label" id="sync-label" data-i18n="syncToggleLabel">Sync bookmarks via Firefox Sync</span>
+        <button class="toggle-btn" id="btn-sync-toggle" role="switch" aria-checked="false" aria-labelledby="sync-label">
+          <span class="toggle-knob"></span>
+        </button>
+      </div>
+      <p class="hint" data-i18n="syncDescription"></p>
+      <p class="status" id="sync-status"></p>
+      <div class="meter" id="sync-meter" hidden><div id="sync-meter-fill"></div></div>
+      <p class="notice" id="sync-notice" role="status" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="dataHeading">Backup</h2>
+      <p class="hint" style="margin-top:0" data-i18n="dataDescription"></p>
+      <div class="actions">
+        <button class="btn" id="btn-export" data-i18n="exportButton">Export</button>
+        <button class="btn" id="btn-import" data-i18n="importButton">Import</button>
+        <input type="file" id="file-import" accept=".json,application/json" hidden />
+      </div>
+
+      <div class="import-preview" id="import-preview" hidden>
+        <p id="import-summary"></p>
+        <p class="warn" id="import-warning"></p>
+        <div class="actions">
+          <button class="btn primary" id="btn-merge" data-i18n="importMerge">Merge</button>
+          <button class="btn danger" id="btn-replace" data-i18n="importReplace">Replace all</button>
+          <button class="btn" id="btn-cancel" data-i18n="importCancel">Cancel</button>
+        </div>
+      </div>
+
+      <p class="notice" id="data-notice" role="status" hidden></p>
+    </section>
+  </main>
+
+  <script src="storage.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

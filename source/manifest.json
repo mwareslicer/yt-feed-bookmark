@@ -1,7 +1,7 @@
 {
 	"manifest_version": 2,
 	"name": "__MSG_extensionName__",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"description": "__MSG_extensionDescription__",
 	"default_locale": "en",
 	"author": "MrWhiteHat",
@@ -27,6 +27,7 @@
 				"https://www.youtube.com/feed/subscriptions*"
 			],
 			"js": [
+				"storage.js",
 				"content.js"
 			],
 			"css": [
@@ -41,7 +42,7 @@
 	"browser_specific_settings": {
 		"gecko": {
 			"id": "yt-feed-bookmark@mrwhitehat",
-			"strict_min_version": "109.0",
+			"strict_min_version": "140.0",
 			"update_url": "https://github.com/mwareslicer/yt-feed-bookmark/raw/master/updates.json",
 			"data_collection_permissions": {
 				"required": [
@@ -50,5 +51,9 @@
 				"optional": []
 			}
 		}
+	},
+	"options_ui": {
+		"page": "options.html",
+		"open_in_tab": true
 	}
 }

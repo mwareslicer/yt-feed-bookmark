@@ -1,7 +1,14 @@
 // popup.js – YouTube Feed Bookmark Popup
+// Hinweis: Das DOM wird bewusst ohne HTML-Strings aufgebaut (AMO-Prüfung, XSS-sicher).
 
 const app = document.getElementById("app");
 let currentTab = null;
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICON_INFO = "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z";
+const ICON_BOOKMARK = "M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z";
+const ICON_PLAY = "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z";
+const ICON_CLOSE = "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z";
 
 function t(key) {
   return browser.i18n.getMessage(key) || key;
@@ -12,13 +19,44 @@ function formatDate(ts) {
   return new Date(ts).toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+// Kleiner DOM-Helfer: h("div", { class: "x", text: "…", dataset: {…} }, ...kinder)
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value == null) continue;
+    if (key === "class") el.className = value;
+    else if (key === "text") el.textContent = value;
+    else if (key === "dataset") Object.assign(el.dataset, value);
+    else el.setAttribute(key, value);
+  }
+  for (const child of children) {
+    if (child != null) el.append(child);
+  }
+  return el;
+}
+
+function svgIcon(pathData) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "currentColor");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", pathData);
+  svg.appendChild(path);
+  return svg;
+}
+
 // Set translated header elements
 document.getElementById("header-title").textContent = t("headerTitle");
 document.getElementById("header-subtitle").textContent = t("headerSubtitle");
 
-function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+// Zahnrad im Header → Optionsseite (Sync, Export/Import)
+const optionsBtn = document.getElementById("btn-options");
+optionsBtn.title = t("openOptions");
+optionsBtn.setAttribute("aria-label", t("openOptions"));
+optionsBtn.addEventListener("click", () => {
+  browser.runtime.openOptionsPage();
+  window.close();
+});
 
 async function getCurrentTab() {
   return new Promise((resolve) => {
@@ -27,88 +65,77 @@ async function getCurrentTab() {
 }
 
 async function getState() {
-  let bookmarks = {}, seen = {};
+  let bookmarks = {}, prefs = { badgeMode: "global", badgesDisabled: false };
   try {
     bookmarks = await browser.tabs.sendMessage(currentTab.id, { action: "getBookmarks" }) || {};
-    seen = await browser.tabs.sendMessage(currentTab.id, { action: "getSeenVideos" }) || {};
+    prefs = await browser.tabs.sendMessage(currentTab.id, { action: "getPrefs" }) || prefs;
   } catch (e) { }
-  return { bookmarks, seen };
+  return { bookmarks, prefs };
 }
 
 async function render() {
-  app.innerHTML = "";
+  app.replaceChildren();
   currentTab = await getCurrentTab();
   const isOnSubsPage = currentTab?.url?.includes("youtube.com/feed/subscriptions");
 
   if (!isOnSubsPage) {
-    app.innerHTML = `
-      <div class="wrong-page">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-        </svg>
-        <p>${t("wrongPage")}</p>
-        <a class="btn-goto" href="https://www.youtube.com/feed/subscriptions" target="_blank">${t("goToSubsPage")}</a>
-      </div>`;
+    app.replaceChildren(
+      h("div", { class: "wrong-page" },
+        svgIcon(ICON_INFO),
+        h("p", { text: t("wrongPage") }),
+        h("a", { class: "btn-goto", href: "https://www.youtube.com/feed/subscriptions", target: "_blank", rel: "noopener", text: t("goToSubsPage") })
+      )
+    );
     return;
   }
 
-  const { bookmarks, seen } = await getState();
+  const { bookmarks, prefs } = await getState();
   const ok = Object.keys(bookmarks).length >= 0;
   if (!ok) {
-    app.innerHTML = `<div class="empty"><p>${t("reloadPage")}</p></div>`;
+    app.replaceChildren(h("div", { class: "empty" }, h("p", { text: t("reloadPage") })));
     return;
   }
 
-  const badgesDisabled = !!(seen.__badgesDisabled);
-  const badgeMode = seen.__badgeMode || "global";
+  const badgesDisabled = !!prefs.badgesDisabled;
+  const badgeMode = prefs.badgeMode || "global";
   const entries = Object.values(bookmarks).sort((a, b) => b.savedAt - a.savedAt);
 
-  const statusBar = document.createElement("div");
-  statusBar.className = "status-bar";
-  statusBar.innerHTML = `
-    <span class="status-count"><span id="bm-count">${entries.length}</span> ${t("bookmarks")}</span>
-    <button class="btn-clear-seen" id="btn-clear-seen">${t("clearSeen")}</button>
-  `;
-  app.appendChild(statusBar);
+  app.append(
+    h("div", { class: "status-bar" },
+      h("span", { class: "status-count" },
+        h("span", { id: "bm-count", text: String(entries.length) }),
+        " " + t("bookmarks")
+      ),
+      h("button", { class: "btn-clear-seen", id: "btn-clear-seen", text: t("clearSeen") })
+    ),
+    h("div", { class: "badge-controls" },
+      h("div", { class: "badge-toggle" },
+        h("span", { class: "badge-toggle-label", text: t("showBadges") }),
+        h("button", { class: "toggle-btn" + (badgesDisabled ? "" : " active"), id: "btn-badge-toggle" },
+          h("span", { class: "toggle-knob" })
+        )
+      ),
+      h("div", { class: "badge-mode" + (badgesDisabled ? " disabled" : ""), id: "badge-mode-row" },
+        h("span", { class: "badge-toggle-label", text: t("badgeMode") }),
+        h("div", { class: "mode-switcher" },
+          h("button", { class: "mode-btn" + (badgeMode === "global" ? " active" : ""), id: "btn-mode-global", text: t("allVideos") }),
+          h("button", { class: "mode-btn" + (badgeMode === "channel" ? " active" : ""), id: "btn-mode-channel", text: t("perChannel") })
+        )
+      )
+    )
+  );
 
-  const badgeControls = document.createElement("div");
-  badgeControls.className = "badge-controls";
-  badgeControls.innerHTML = `
-    <div class="badge-toggle">
-      <span class="badge-toggle-label">${t("showBadges")}</span>
-      <button class="toggle-btn ${badgesDisabled ? "" : "active"}" id="btn-badge-toggle">
-        <span class="toggle-knob"></span>
-      </button>
-    </div>
-    <div class="badge-mode ${badgesDisabled ? "disabled" : ""}" id="badge-mode-row">
-      <span class="badge-toggle-label">${t("badgeMode")}</span>
-      <div class="mode-switcher">
-        <button class="mode-btn ${badgeMode === "global" ? "active" : ""}" id="btn-mode-global">${t("allVideos")}</button>
-        <button class="mode-btn ${badgeMode === "channel" ? "active" : ""}" id="btn-mode-channel">${t("perChannel")}</button>
-      </div>
-    </div>
-  `;
-  app.appendChild(badgeControls);
-
-  const listWrap = document.createElement("div");
-  listWrap.id = "bookmark-list-wrap";
+  const listWrap = h("div", { id: "bookmark-list-wrap" });
   app.appendChild(listWrap);
   renderList(entries, listWrap);
 
-  const debugBtn = document.createElement("button");
-  debugBtn.id = "btn-debug";
-  debugBtn.className = "btn-debug";
-  debugBtn.textContent = t("diagnosis");
-  app.appendChild(debugBtn);
-
-  const debugOut = document.createElement("pre");
-  debugOut.id = "debug-out";
-  debugOut.style.display = "none";
-  app.appendChild(debugOut);
+  app.append(
+    h("button", { id: "btn-debug", class: "btn-debug", text: t("diagnosis") }),
+    h("pre", { id: "debug-out", style: "display: none" })
+  );
 
   document.getElementById("btn-clear-seen").addEventListener("click", async () => {
     await browser.tabs.sendMessage(currentTab.id, { action: "clearSeen" });
-    const { seen: newSeen } = await getState();
     const btn = document.getElementById("btn-clear-seen");
     btn.textContent = t("resetSuccess");
     btn.disabled = true;
@@ -141,13 +168,14 @@ async function render() {
     try {
       const bm = await browser.tabs.sendMessage(currentTab.id, { action: "getBookmarks" });
       const sv = await browser.tabs.sendMessage(currentTab.id, { action: "getSeenVideos" }) || {};
+      const pf = await browser.tabs.sendMessage(currentTab.id, { action: "getPrefs" }) || {};
       const bmList = Object.values(bm || {});
       const locale = browser.i18n.getUILanguage() || "en";
       let txt = `${t("bookmarksList")} (${bmList.length}):\n`;
       bmList.forEach(b => { txt += `[${b.videoId}]\nKanal: ${b.channelHref}\n\n`; });
-      txt += `${t("seenVideos")}: ${Object.keys(sv).filter(k => !k.startsWith("__")).length} Videos\n`;
-      txt += `badgesDisabled: ${!!sv.__badgesDisabled}\n`;
-      txt += `badgeMode: ${sv.__badgeMode || "global"}\n`;
+      txt += `${t("seenVideos")}: ${Object.keys(sv).length} Videos\n`;
+      txt += `badgesDisabled: ${!!pf.badgesDisabled}\n`;
+      txt += `badgeMode: ${pf.badgeMode || "global"}\n`;
       txt += `locale: ${locale}`;
       out.textContent = txt;
     } catch (e) { out.textContent = "Error: " + e.message; }
@@ -157,55 +185,46 @@ async function render() {
 
 function renderList(entries, container) {
   if (entries.length === 0) {
-    container.innerHTML = `
-      <div class="empty">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/>
-        </svg>
-        <p>${t("noBookmarks")}</p>
-      </div>`;
+    container.replaceChildren(
+      h("div", { class: "empty" },
+        svgIcon(ICON_BOOKMARK),
+        h("p", { text: t("noBookmarks") })
+      )
+    );
     return;
   }
 
-  const list = document.createElement("div");
-  list.className = "bookmark-list";
+  const list = h("div", { class: "bookmark-list" });
 
   entries.forEach((bm) => {
-    const item = document.createElement("div");
-    item.className = "bookmark-item";
-    const thumbHtml = bm.thumbnail
-      ? `<img class="bookmark-thumb" src="${escapeHtml(bm.thumbnail)}" alt="" loading="lazy" />`
-      : `<div class="bookmark-thumb-placeholder"></div>`;
+    const thumb = bm.thumbnail
+      ? h("img", { class: "bookmark-thumb", src: bm.thumbnail, alt: "", loading: "lazy" })
+      : h("div", { class: "bookmark-thumb-placeholder" });
 
-    item.innerHTML = `
-      ${thumbHtml}
-      <div class="bookmark-info">
-        <a class="bookmark-title"
-           href="https://www.youtube.com/watch?v=${escapeHtml(bm.videoId)}"
-           target="_blank"
-           title="${escapeHtml(bm.title)}">
-          ${escapeHtml(bm.title)}
-        </a>
-        <div class="bookmark-channel">${escapeHtml(bm.channel)}</div>
-        <div class="bookmark-date">${t("savedOn")} ${formatDate(bm.savedAt)}</div>
-      </div>
-      <div class="item-actions">
-        <button class="btn-goto-video" data-videoid="${escapeHtml(bm.videoId)}">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/>
-          </svg>
-        </button>
-        <button class="btn-remove" data-videoid="${escapeHtml(bm.videoId)}">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-          </svg>
-        </button>
-      </div>
-    `;
-    list.appendChild(item);
+    list.appendChild(
+      h("div", { class: "bookmark-item" },
+        thumb,
+        h("div", { class: "bookmark-info" },
+          h("a", {
+            class: "bookmark-title",
+            href: `https://www.youtube.com/watch?v=${encodeURIComponent(bm.videoId)}`,
+            target: "_blank",
+            rel: "noopener",
+            title: bm.title,
+            text: bm.title,
+          }),
+          h("div", { class: "bookmark-channel", text: bm.channel }),
+          h("div", { class: "bookmark-date", text: `${t("savedOn")} ${formatDate(bm.savedAt)}` })
+        ),
+        h("div", { class: "item-actions" },
+          h("button", { class: "btn-goto-video", dataset: { videoid: bm.videoId } }, svgIcon(ICON_PLAY)),
+          h("button", { class: "btn-remove", dataset: { videoid: bm.videoId } }, svgIcon(ICON_CLOSE))
+        )
+      )
+    );
   });
 
-  container.appendChild(list);
+  container.replaceChildren(list);
 
   container.querySelectorAll(".btn-remove").forEach((btn) => {
     btn.addEventListener("click", async () => {

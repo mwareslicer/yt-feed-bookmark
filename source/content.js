@@ -1,26 +1,23 @@
 // YouTube Abo-Lesezeichen - Content Script
 // Läuft auf: youtube.com/feed/subscriptions
+// Speicherzugriff läuft über storage.js (YTFB) – lokal oder per Firefox Sync.
 
-const STORAGE_KEY = "yt_bookmarks";
-const SEEN_KEY = "yt_seen_after_bookmark";
+// ─── Daten (mit Cache) ─────────────────────────────────────────────────────
+// Der Cache wird bei jeder Änderung im Storage (auch durch Sync oder Import
+// auf der Optionsseite) verworfen.
 
-// ─── Storage ───────────────────────────────────────────────────────────────
+let dataCache = null;
 
-async function getBookmarks() {
-	return new Promise((resolve) => {
-		browser.storage.local.get(STORAGE_KEY, (r) => resolve(r[STORAGE_KEY] || {}));
-	});
+async function loadData() {
+	if (!dataCache) {
+		const [bookmarks, seen, prefs] = await Promise.all([YTFB.getBookmarks(), YTFB.getSeen(), YTFB.getPrefs()]);
+		dataCache = { bookmarks, seen, prefs };
+	}
+	return dataCache;
 }
-async function saveBookmarks(bm) {
-	return new Promise((resolve) => browser.storage.local.set({ [STORAGE_KEY]: bm }, resolve));
-}
-async function getSeenVideos() {
-	return new Promise((resolve) => {
-		browser.storage.local.get(SEEN_KEY, (r) => resolve(r[SEEN_KEY] || {}));
-	});
-}
-async function saveSeenVideos(seen) {
-	return new Promise((resolve) => browser.storage.local.set({ [SEEN_KEY]: seen }, resolve));
+
+function invalidateData() {
+	dataCache = null;
 }
 
 // ─── DOM Helpers ───────────────────────────────────────────────────────────
@@ -48,34 +45,34 @@ function getVideoChannel(el) {
 	return el.querySelector("a[href^='/@'], a[href*='/channel/']")?.textContent.trim() || "";
 }
 
-function getVideoThumbnail(el) {
-	return el.querySelector("img")?.src || "";
-}
-
 function getMetadataContainer(el) {
 	return el.querySelector(".ytLockupViewModelMetadata");
-}
-
-function getVideoPageOrder(el) {
-	return Array.from(document.querySelectorAll("ytd-rich-item-renderer")).indexOf(el);
 }
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
 
 function getBookmarkIcon(filled) {
-	const path = filled
+	const pathData = filled
 		? "M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"
 		: "M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z";
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22">
-    <path fill="currentColor" d="${path}"/>
-  </svg>`;
+	const ns = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(ns, "svg");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("width", "22");
+	svg.setAttribute("height", "22");
+	const path = document.createElementNS(ns, "path");
+	path.setAttribute("fill", "currentColor");
+	path.setAttribute("d", pathData);
+	svg.appendChild(path);
+	return svg;
 }
 
 // ─── Render: einzelnes Video aktualisieren ─────────────────────────────────
 // Wird sowohl beim ersten Durchlauf als auch bei Updates aufgerufen.
-// Anstatt "return wenn Button schon da" – Button-Zustand immer aktualisieren.
+// DOM wird nur angefasst, wenn sich wirklich etwas ändert – sonst löst der
+// MutationObserver ständig neue Render-Durchläufe aus.
 
-async function renderVideoElement(el, bookmarks, seen, feedOrder) {
+function renderVideoElement(el, bookmarks, seen, prefs, feedOrder) {
 	if (isShorts(el)) return;
 
 	const videoId = getVideoId(el);
@@ -92,7 +89,9 @@ async function renderVideoElement(el, bookmarks, seen, feedOrder) {
 		btn.addEventListener("click", (e) => {
 			e.preventDefault();
 			e.stopPropagation();
-			toggleBookmark(videoId, el, btn);
+			// YouTube kann Kacheln für andere Videos wiederverwenden → ID zum Klickzeitpunkt lesen
+			const currentId = getVideoId(el);
+			if (currentId) toggleBookmark(currentId, el, btn);
 		});
 
 		const menuContainer = el.querySelector(".ytLockupMetadataViewModelMenuButton");
@@ -103,31 +102,36 @@ async function renderVideoElement(el, bookmarks, seen, feedOrder) {
 		}
 	}
 
-	// Zustand setzen
-	btn.innerHTML = getBookmarkIcon(isBookmarked);
-	btn.classList.toggle("ytbm-bookmarked", isBookmarked);
+	// Zustand setzen (nur bei Änderung)
+	if (btn.dataset.bookmarked !== String(isBookmarked)) {
+		btn.dataset.bookmarked = String(isBookmarked);
+		btn.replaceChildren(getBookmarkIcon(isBookmarked));
+		btn.classList.toggle("ytbm-bookmarked", isBookmarked);
+	}
 
-	// ── NEU-Badge: entfernen und ggf. neu setzen ──
-	el.querySelector(".ytbm-new-badge")?.remove();
-
-	if (shouldShowNewBadge(el, videoId, bookmarks, seen, feedOrder)) {
-		const badge = document.createElement("span");
-		badge.className = "ytbm-new-badge";
-		badge.textContent = getNewBadgeText();
+	// ── NEU-Badge: nur hinzufügen/entfernen, wenn nötig ──
+	const showBadge = shouldShowNewBadge(el, videoId, bookmarks, seen, prefs, feedOrder);
+	const badge = el.querySelector(".ytbm-new-badge");
+	if (showBadge && !badge) {
+		const newBadge = document.createElement("span");
+		newBadge.className = "ytbm-new-badge";
+		newBadge.textContent = getNewBadgeText();
 		// Badge im Avatar-Container absolut positionieren
 		const avatarEl = el.querySelector(".ytLockupMetadataViewModelAvatar");
 		if (avatarEl) {
 			avatarEl.style.position = "relative";
-			avatarEl.appendChild(badge);
+			avatarEl.appendChild(newBadge);
 		} else {
-			getMetadataContainer(el)?.prepend(badge);
+			getMetadataContainer(el)?.prepend(newBadge);
 		}
+	} else if (!showBadge && badge) {
+		badge.remove();
 	}
 }
 
 // ─── NEU-Badge Logik ───────────────────────────────────────────────────────
 // Ein Video bekommt NEU wenn es im Feed OBERHALB des Lesezeichen-Videos
-// desselben Kanals erscheint – unabhängig von Index oder Datum.
+// erscheint – unabhängig von Index oder Datum.
 // Dazu wird die aktuelle DOM-Reihenfolge live ausgewertet.
 
 function buildFeedOrder() {
@@ -142,18 +146,17 @@ function buildFeedOrder() {
 	return order;
 }
 
-// badgeMode: "global" = alles vor dem neuesten Lesezeichen (kanalunabhängig)
-//             "channel" = nur Videos des gleichen Kanals vor dessen Lesezeichen
+// badgeMode: "global"  = alles vor dem neuesten Lesezeichen (kanalunabhängig)
+//            "channel" = nur Videos des gleichen Kanals vor dessen Lesezeichen
 
-function shouldShowNewBadge(el, videoId, bookmarks, seen, feedOrder) {
-	if (seen.__badgesDisabled) return false;
+function shouldShowNewBadge(el, videoId, bookmarks, seen, prefs, feedOrder) {
+	if (prefs.badgesDisabled) return false;
 	if (seen[videoId] !== undefined) return false;
 
-	const mode = seen.__badgeMode || "global";
 	const currentPos = feedOrder.get(videoId);
 	if (currentPos === undefined) return false;
 
-	if (mode === "global") {
+	if (prefs.badgeMode === "global") {
 		let newestPos = Infinity;
 		let newestId = null;
 		for (const bm of Object.values(bookmarks)) {
@@ -186,48 +189,57 @@ function getNewBadgeText() {
 // ─── Alle Videos rendern ───────────────────────────────────────────────────
 
 async function renderAllVideos() {
-	const bookmarks = await getBookmarks();
-	const seen = await getSeenVideos();
+	const { bookmarks, seen, prefs } = await loadData();
 	const feedOrder = buildFeedOrder();
 	const els = document.querySelectorAll("ytd-rich-item-renderer");
 	for (const el of els) {
-		await renderVideoElement(el, bookmarks, seen, feedOrder);
+		renderVideoElement(el, bookmarks, seen, prefs, feedOrder);
 	}
 }
 
 // ─── Toggle Lesezeichen ───────────────────────────────────────────────────
 
+function flashError(btn) {
+	btn.classList.add("ytbm-error");
+	setTimeout(() => btn.classList.remove("ytbm-error"), 1500);
+}
+
 async function toggleBookmark(videoId, el, btn) {
-	const bookmarks = await getBookmarks();
-	const seen = await getSeenVideos();
+	try {
+		const bookmarks = await YTFB.getBookmarks();
 
-	if (bookmarks[videoId]) {
-		// Lesezeichen entfernen
-		delete bookmarks[videoId];
-	} else {
-		// Lesezeichen setzen
-		bookmarks[videoId] = {
-			videoId,
-			title: getVideoTitle(el),
-			channel: getVideoChannel(el),
-			channelHref: getChannelHref(el),
-			thumbnail: getVideoThumbnail(el),
-			savedAt: Date.now(),
-		};
+		if (bookmarks[videoId]) {
+			// Lesezeichen entfernen
+			await YTFB.removeBookmark(videoId);
+		} else {
+			// Alle Videos ab dem Lesezeichen abwärts (gleiche Position oder weiter unten)
+			// als gesehen markieren – egal welcher Kanal
+			const seen = await YTFB.getSeen();
+			const fo = buildFeedOrder();
+			const bmPos = fo.get(videoId) ?? 0;
+			fo.forEach((pos, id) => {
+				if (pos >= bmPos) {
+					seen[id] = Date.now();
+				}
+			});
 
-		// Alle Videos ab dem Lesezeichen abwärts (gleiche Position oder weiter unten)
-		// als gesehen markieren – egal welcher Kanal
-		const fo = buildFeedOrder();
-		const bmPos = fo.get(videoId) ?? 0;
-		fo.forEach((pos, id) => {
-			if (pos >= bmPos) {
-				seen[id] = Date.now();
-			}
-		});
+			// Zuerst das Lesezeichen speichern – schlägt das fehl (z. B. Sync-Speicher voll),
+			// bleibt auch die Gesehen-Liste unverändert.
+			await YTFB.setBookmark({
+				videoId,
+				title: getVideoTitle(el),
+				channel: getVideoChannel(el),
+				channelHref: getChannelHref(el),
+				savedAt: Date.now(),
+			});
+			await YTFB.setSeen(seen);
+		}
+	} catch (e) {
+		console.error("[YouTube Feed Bookmark] Speichern fehlgeschlagen:", e);
+		flashError(btn);
 	}
 
-	await saveBookmarks(bookmarks);
-	await saveSeenVideos(seen);
+	invalidateData();
 	await renderAllVideos();
 }
 
@@ -240,12 +252,22 @@ const observer = new MutationObserver(() => {
 });
 observer.observe(document.body, { childList: true, subtree: true });
 
+// Änderungen am Storage (Popup, Optionsseite, Sync von anderem Gerät) sofort übernehmen
+let changeDebounce = null;
+browser.storage.onChanged.addListener(() => {
+	invalidateData();
+	clearTimeout(changeDebounce);
+	changeDebounce = setTimeout(renderAllVideos, 300);
+});
+
 // ─── Init ─────────────────────────────────────────────────────────────────
 
 setTimeout(renderAllVideos, 1500);
 
 browser.runtime.onMessage.addListener((message) => {
-	if (message.action === "getBookmarks") return getBookmarks();
+	if (message.action === "getBookmarks") return YTFB.getBookmarks();
+	if (message.action === "getPrefs") return YTFB.getPrefs();
+	if (message.action === "getSeenVideos") return YTFB.getSeen();
 
 	if (message.action === "scrollToVideo") {
 		const videoId = message.videoId;
@@ -261,13 +283,11 @@ browser.runtime.onMessage.addListener((message) => {
 		}
 		return Promise.resolve({ success: false, reason: "not_found" });
 	}
-	if (message.action === "getSeenVideos") return getSeenVideos();
 
 	if (message.action === "removeBookmark") {
 		return (async () => {
-			const bm = await getBookmarks();
-			delete bm[message.videoId];
-			await saveBookmarks(bm);
+			await YTFB.removeBookmark(message.videoId);
+			invalidateData();
 			await renderAllVideos();
 			return { success: true };
 		})();
@@ -275,22 +295,18 @@ browser.runtime.onMessage.addListener((message) => {
 
 	if (message.action === "clearSeen") {
 		return (async () => {
-			const seen = await getSeenVideos();
-			// Einstellungen beibehalten, nur gesehene Videos löschen
-			const preserved = {};
-			if (seen.__badgesDisabled) preserved.__badgesDisabled = true;
-			if (seen.__badgeMode) preserved.__badgeMode = seen.__badgeMode;
-			await saveSeenVideos(preserved);
+			// Einstellungen liegen getrennt von der Gesehen-Liste und bleiben unberührt
+			await YTFB.setSeen({});
+			invalidateData();
 			await renderAllVideos();
 			return { success: true };
 		})();
 	}
 
-	if (message.action === "disableBadges") {
+	if (message.action === "disableBadges" || message.action === "enableBadges") {
 		return (async () => {
-			const seen = await getSeenVideos();
-			seen.__badgesDisabled = true;
-			await saveSeenVideos(seen);
+			await YTFB.setPrefs({ badgesDisabled: message.action === "disableBadges" });
+			invalidateData();
 			await renderAllVideos();
 			return { success: true };
 		})();
@@ -298,19 +314,8 @@ browser.runtime.onMessage.addListener((message) => {
 
 	if (message.action === "setBadgeMode") {
 		return (async () => {
-			const seen = await getSeenVideos();
-			seen.__badgeMode = message.mode; // "global" or "channel"
-			await saveSeenVideos(seen);
-			await renderAllVideos();
-			return { success: true };
-		})();
-	}
-
-	if (message.action === "enableBadges") {
-		return (async () => {
-			const seen = await getSeenVideos();
-			delete seen.__badgesDisabled;
-			await saveSeenVideos(seen);
+			await YTFB.setPrefs({ badgeMode: message.mode }); // "global" or "channel"
+			invalidateData();
 			await renderAllVideos();
 			return { success: true };
 		})();

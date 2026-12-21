@@ -36,7 +36,7 @@
     "message": "Reset ✓"
   },
   "noBookmarks": {
-    "message": "No bookmarks set yet.<br/>Hover over a video → click bookmark icon."
+    "message": "No bookmarks set yet.\nHover over a video → click bookmark icon."
   },
   "savedOn": {
     "message": "Saved on"
@@ -57,7 +57,7 @@
     "message": "NEW"
   },
   "wrongPage": {
-    "message": "This extension only works on the<br/>YouTube subscriptions page."
+    "message": "This extension only works on the\nYouTube subscriptions page."
   },
   "goToSubsPage": {
     "message": "Go to subscriptions page"
@@ -67,5 +67,98 @@
   },
   "unknownVideo": {
     "message": "Unknown video"
+  },
+  "openOptions": {
+    "message": "Settings"
+  },
+  "optionsTitle": {
+    "message": "YouTube Feed Bookmark – Settings"
+  },
+  "optionsHeading": {
+    "message": "Settings"
+  },
+  "versionLabel": {
+    "message": "Version {v}"
+  },
+  "syncHeading": {
+    "message": "Browser sync"
+  },
+  "syncToggleLabel": {
+    "message": "Sync bookmarks via Firefox Sync"
+  },
+  "syncDescription": {
+    "message": "Keeps your bookmarks and badge settings in sync between your Firefox browsers. Requires a Firefox account with \"Add-ons\" enabled under Settings → Sync, and this add-on installed on every device. The list of already seen videos stays on each device."
+  },
+  "syncStatusOff": {
+    "message": "Sync is off. {n} bookmarks are stored on this device only."
+  },
+  "syncStatusOn": {
+    "message": "Sync is on. {n} bookmarks · about {kb} KB of {limit} KB used."
+  },
+  "syncNearLimit": {
+    "message": "The sync storage is almost full. Remove old bookmarks to make room."
+  },
+  "syncEnabledOk": {
+    "message": "Sync enabled. {total} bookmarks are now synced ({uploaded} uploaded, {downloaded} received from other devices)."
+  },
+  "syncDisabledOk": {
+    "message": "Sync disabled. The current bookmarks were copied to this device. Data already in the sync storage is left untouched."
+  },
+  "dataHeading": {
+    "message": "Backup"
+  },
+  "dataDescription": {
+    "message": "Export your bookmarks and settings as a JSON file, or import a file created by this add-on."
+  },
+  "exportButton": {
+    "message": "Export as JSON"
+  },
+  "importButton": {
+    "message": "Import JSON file…"
+  },
+  "exportDone": {
+    "message": "Exported {n} bookmarks."
+  },
+  "exportEmpty": {
+    "message": "There are no bookmarks to export."
+  },
+  "importSummary": {
+    "message": "{total} bookmarks in the file: {added} new, {updated} newer than yours, {unchanged} unchanged."
+  },
+  "importSkipped": {
+    "message": "{n} invalid entries will be skipped."
+  },
+  "importReplaceWarning": {
+    "message": "\"Replace all\" also removes {n} bookmarks that are not in the file."
+  },
+  "importMerge": {
+    "message": "Merge"
+  },
+  "importReplace": {
+    "message": "Replace all"
+  },
+  "importCancel": {
+    "message": "Cancel"
+  },
+  "importDone": {
+    "message": "Import finished: {added} added, {updated} updated, {removed} removed."
+  },
+  "errInvalid": {
+    "message": "This file is not a valid export of this add-on."
+  },
+  "errEmpty": {
+    "message": "The file contains no usable bookmarks."
+  },
+  "errTooNew": {
+    "message": "This file was created by a newer version of the add-on. Please update first."
+  },
+  "errTooLarge": {
+    "message": "The file is too large (max. 5 MB)."
+  },
+  "errQuota": {
+    "message": "The data ({kb} KB, {items} entries) does not fit into Firefox's sync storage (limit: {limit} KB, {maxItems} entries). Nothing was changed."
+  },
+  "errGeneric": {
+    "message": "Something went wrong: {msg}"
   }
 }

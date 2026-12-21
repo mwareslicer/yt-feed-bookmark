@@ -36,7 +36,7 @@
     "message": "Zurückgesetzt ✓"
   },
   "noBookmarks": {
-    "message": "Noch keine Lesezeichen gesetzt.<br/>Hover über ein Video → Lesezeichen-Symbol klicken."
+    "message": "Noch keine Lesezeichen gesetzt.\nHover über ein Video → Lesezeichen-Symbol klicken."
   },
   "savedOn": {
     "message": "Gesetzt am"
@@ -57,7 +57,7 @@
     "message": "NEU"
   },
   "wrongPage": {
-    "message": "Diese Erweiterung funktioniert nur auf der<br/>YouTube-Abonnements-Seite."
+    "message": "Diese Erweiterung funktioniert nur auf der\nYouTube-Abonnements-Seite."
   },
   "goToSubsPage": {
     "message": "Zur Aboseite"
@@ -67,5 +67,98 @@
   },
   "unknownVideo": {
     "message": "Unbekanntes Video"
+  },
+  "openOptions": {
+    "message": "Einstellungen"
+  },
+  "optionsTitle": {
+    "message": "YouTube Feed Lesezeichen – Einstellungen"
+  },
+  "optionsHeading": {
+    "message": "Einstellungen"
+  },
+  "versionLabel": {
+    "message": "Version {v}"
+  },
+  "syncHeading": {
+    "message": "Browser-Sync"
+  },
+  "syncToggleLabel": {
+    "message": "Lesezeichen über Firefox Sync synchronisieren"
+  },
+  "syncDescription": {
+    "message": "Hält Lesezeichen und Badge-Einstellungen zwischen deinen Firefox-Browsern synchron. Voraussetzung: ein Firefox-Konto, bei dem unter Einstellungen → Sync „Add-ons“ aktiviert ist, und diese Erweiterung auf jedem Gerät. Die Liste der bereits gesehenen Videos bleibt auf dem jeweiligen Gerät."
+  },
+  "syncStatusOff": {
+    "message": "Sync ist aus. {n} Lesezeichen liegen nur auf diesem Gerät."
+  },
+  "syncStatusOn": {
+    "message": "Sync ist an. {n} Lesezeichen · ca. {kb} KB von {limit} KB belegt."
+  },
+  "syncNearLimit": {
+    "message": "Der Sync-Speicher ist fast voll. Entferne alte Lesezeichen, um Platz zu schaffen."
+  },
+  "syncEnabledOk": {
+    "message": "Sync aktiviert. {total} Lesezeichen werden synchronisiert ({uploaded} hochgeladen, {downloaded} von anderen Geräten übernommen)."
+  },
+  "syncDisabledOk": {
+    "message": "Sync deaktiviert. Die aktuellen Lesezeichen wurden auf dieses Gerät kopiert. Daten, die bereits im Sync-Speicher liegen, bleiben unverändert."
+  },
+  "dataHeading": {
+    "message": "Datensicherung"
+  },
+  "dataDescription": {
+    "message": "Exportiere deine Lesezeichen und Einstellungen als JSON-Datei oder importiere eine Datei, die von dieser Erweiterung erstellt wurde."
+  },
+  "exportButton": {
+    "message": "Als JSON exportieren"
+  },
+  "importButton": {
+    "message": "JSON-Datei importieren…"
+  },
+  "exportDone": {
+    "message": "{n} Lesezeichen exportiert."
+  },
+  "exportEmpty": {
+    "message": "Es gibt keine Lesezeichen zum Exportieren."
+  },
+  "importSummary": {
+    "message": "{total} Lesezeichen in der Datei: {added} neu, {updated} neuer als deine, {unchanged} unverändert."
+  },
+  "importSkipped": {
+    "message": "{n} ungültige Einträge werden übersprungen."
+  },
+  "importReplaceWarning": {
+    "message": "„Alles ersetzen“ entfernt zusätzlich {n} Lesezeichen, die nicht in der Datei stehen."
+  },
+  "importMerge": {
+    "message": "Zusammenführen"
+  },
+  "importReplace": {
+    "message": "Alles ersetzen"
+  },
+  "importCancel": {
+    "message": "Abbrechen"
+  },
+  "importDone": {
+    "message": "Import abgeschlossen: {added} hinzugefügt, {updated} aktualisiert, {removed} entfernt."
+  },
+  "errInvalid": {
+    "message": "Diese Datei ist kein gültiger Export dieser Erweiterung."
+  },
+  "errEmpty": {
+    "message": "Die Datei enthält keine verwendbaren Lesezeichen."
+  },
+  "errTooNew": {
+    "message": "Diese Datei stammt von einer neueren Version der Erweiterung. Bitte zuerst aktualisieren."
+  },
+  "errTooLarge": {
+    "message": "Die Datei ist zu groß (max. 5 MB)."
+  },
+  "errQuota": {
+    "message": "Die Daten ({kb} KB, {items} Einträge) passen nicht in den Sync-Speicher von Firefox (Limit: {limit} KB, {maxItems} Einträge). Es wurde nichts geändert."
+  },
+  "errGeneric": {
+    "message": "Etwas ist schiefgelaufen: {msg}"
   }
 }
