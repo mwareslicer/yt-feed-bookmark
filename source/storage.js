@@ -25,6 +25,7 @@ const YTFB = (() => {
 	const SEEN_KEY = "yt_seen_after_bookmark";
 	const LEGACY_KEY = "yt_bookmarks";
 	const SYNC_LIMITS = { totalBytes: 102400, itemBytes: 8192, maxItems: 512 };
+	const TOMBSTONE_TTL = 90 * 24 * 60 * 60 * 1000;   // Grabsteine werden nach 90 Tagen aufgeräumt
 
 	const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 	const CHANNEL_HREF_RE = /^\/[^\s<>"']{1,120}$/;
@@ -66,11 +67,45 @@ const YTFB = (() => {
 		return { title: bm.title, channel: bm.channel, channelHref: bm.channelHref, savedAt: bm.savedAt };
 	}
 
-	// Aus einem Storage-Eintrag ("bm:<id>" → Wert) die gespeicherte Form, sonst null.
-	function storedEntry(key, value) {
+	// Gelöschte Lesezeichen bleiben als "Grabstein" { deletedAt } unter demselben Schlüssel stehen.
+	// Ein fehlender Eintrag lässt sich nicht von "kenne ich nicht" unterscheiden – ohne Grabstein
+	// bringt jedes Gerät mit altem Bestand gelöschte Lesezeichen beim Zusammenführen zurück.
+	// Pro Schlüssel gewinnt der Eintrag mit dem neueren Zeitstempel (savedAt bzw. deletedAt).
+	//
+	// Liefert { kind: "bm" | "tomb", value: <gespeicherte Form>, ts: Zeitstempel } oder null.
+	function parseEntry(key, value) {
 		if (!key.startsWith(BM_PREFIX)) return null;
-		const bm = sanitizeBookmark({ ...(value && typeof value === "object" ? value : {}), videoId: key.slice(BM_PREFIX.length) });
-		return bm ? toStored(bm) : null;
+		const videoId = key.slice(BM_PREFIX.length);
+		if (!VIDEO_ID_RE.test(videoId)) return null;
+		if (!value || typeof value !== "object" || Array.isArray(value)) return null;   // kaputter Eintrag
+		const obj = value;
+		if ("deletedAt" in obj) {
+			const deletedAt = Number(obj.deletedAt);
+			if (!Number.isFinite(deletedAt) || deletedAt <= 0) return null;
+			return { kind: "tomb", value: { deletedAt: Math.round(deletedAt) }, ts: Math.round(deletedAt) };
+		}
+		const bm = sanitizeBookmark({ ...obj, videoId });
+		return bm ? { kind: "bm", value: toStored(bm), ts: bm.savedAt } : null;
+	}
+
+	// Alle gültigen bm:-Einträge (Lesezeichen und Grabsteine): Schlüssel → { kind, value, ts }
+	function entriesFrom(all) {
+		const out = {};
+		for (const [k, v] of Object.entries(all)) {
+			const e = parseEntry(k, v);
+			if (e) out[k] = e;
+		}
+		return out;
+	}
+
+	function valuesOf(entries) {
+		const out = {};
+		for (const [k, e] of Object.entries(entries)) out[k] = e.value;
+		return out;
+	}
+
+	function expiredTombstones(entries, now) {
+		return Object.keys(entries).filter((k) => entries[k].kind === "tomb" && entries[k].ts < now - TOMBSTONE_TTL);
 	}
 
 	function sanitizePrefs(raw) {
@@ -168,10 +203,10 @@ const YTFB = (() => {
 
 	function bookmarksFrom(all) {
 		const map = {};
-		for (const [k, v] of Object.entries(all)) {
-			if (!k.startsWith(BM_PREFIX)) continue;
-			const bm = sanitizeBookmark({ ...(v && typeof v === "object" ? v : {}), videoId: k.slice(BM_PREFIX.length) });
-			if (bm) map[bm.videoId] = bm;
+		for (const [k, e] of Object.entries(entriesFrom(all))) {
+			if (e.kind !== "bm") continue;
+			const id = k.slice(BM_PREFIX.length);
+			map[id] = sanitizeBookmark({ ...e.value, videoId: id });
 		}
 		return map;
 	}
@@ -188,9 +223,14 @@ const YTFB = (() => {
 		await area.set({ [BM_PREFIX + clean.videoId]: toStored(clean) });
 	}
 
+	// Löschen = Grabstein schreiben (siehe parseEntry); dabei werden alte Grabsteine aufgeräumt.
 	async function removeBookmark(videoId) {
+		if (!VIDEO_ID_RE.test(videoId)) return;
 		const area = await activeArea();
-		await area.remove(BM_PREFIX + videoId);
+		const now = Date.now();
+		const stale = expiredTombstones(entriesFrom(await area.get(null)), now);
+		await area.set({ [BM_PREFIX + videoId]: { deletedAt: now } });
+		if (stale.length) await area.remove(stale);
 	}
 
 	async function getPrefs() {
@@ -219,63 +259,67 @@ const YTFB = (() => {
 
 	// ─── Sync ein-/ausschalten ─────────────────────────────────────────────
 
-	// Führt lokale und bereits vorhandene Sync-Daten zusammen (neuerer Eintrag gewinnt).
-	// Schlägt mit code "QUOTA" fehl, wenn das Ergebnis nicht in den Sync-Speicher passt –
-	// dann bleibt alles unverändert.
+	// Führt lokale und bereits vorhandene Sync-Daten zusammen: pro Lesezeichen gewinnt der neuere
+	// Zeitstempel (Speichern oder Löschen). Schlägt mit code "QUOTA" fehl, wenn das Ergebnis nicht
+	// in den Sync-Speicher passt – dann bleibt alles unverändert.
 	async function enableSync() {
 		const meta = await getMeta();
-		if (meta.syncEnabled) return { total: Object.keys(bookmarksFrom(await browser.storage.sync.get(null))).length, uploaded: 0, downloaded: 0 };
+		if (meta.syncEnabled) {
+			return { total: Object.keys(bookmarksFrom(await browser.storage.sync.get(null))).length, uploaded: 0, downloaded: 0 };
+		}
 
 		const [remote, localAll] = await Promise.all([browser.storage.sync.get(null), local.get(null)]);
+		const remoteEntries = entriesFrom(remote);
+		const localEntries = entriesFrom(localAll);
+		const now = Date.now();
 
-		const merged = {};
-		for (const [k, v] of Object.entries(remote)) {
-			const s = storedEntry(k, v);
-			if (s) merged[k] = s;
-		}
-
+		// Bei Gleichstand gewinnt der Grabstein.
+		const merged = { ...remoteEntries };
 		const toWrite = {};
-		let uploaded = 0;
-		for (const [k, v] of Object.entries(localAll)) {
-			const s = storedEntry(k, v);
-			if (!s) continue;
+		for (const [k, e] of Object.entries(localEntries)) {
 			const r = merged[k];
-			if (!r || s.savedAt > r.savedAt) {
-				merged[k] = s;
-				toWrite[k] = s;
-				uploaded++;
+			if (!r || e.ts > r.ts || (e.ts === r.ts && e.kind === "tomb" && r.kind === "bm")) {
+				merged[k] = e;
+				toWrite[k] = e.value;
 			}
 		}
+
+		// Abgelaufene Grabsteine erst nach dem Zusammenführen entfernen, damit sie bis dahin noch wirken.
+		const expired = expiredTombstones(merged, now);
+		for (const k of expired) {
+			delete merged[k];
+			delete toWrite[k];
+		}
+		const toRemove = expired.filter((k) => k in remoteEntries);
 
 		// Bereits synchronisierte Einstellungen haben Vorrang, sonst die lokalen übernehmen.
 		const prefs = sanitizePrefs(remote[PREFS_KEY] ? remote[PREFS_KEY] : localAll[PREFS_KEY]);
 		if (!remote[PREFS_KEY]) toWrite[PREFS_KEY] = prefs;
-		merged[PREFS_KEY] = prefs;
 
-		const m = measure(merged);
+		const m = measure({ ...valuesOf(merged), [PREFS_KEY]: prefs });
 		if (!fitsSync(m)) throw quotaError(m);
 
 		if (Object.keys(toWrite).length) await browser.storage.sync.set(toWrite);
+		if (toRemove.length) await browser.storage.sync.remove(toRemove);
 		await local.set({ [META_KEY]: { ...meta, syncEnabled: true } });
 
-		const total = Object.keys(merged).filter((k) => k.startsWith(BM_PREFIX)).length;
-		const downloaded = Object.keys(merged).filter((k) => k.startsWith(BM_PREFIX) && !(k in localAll)).length;
-		return { total, uploaded, downloaded };
+		const bmKeys = Object.keys(merged).filter((k) => merged[k].kind === "bm");
+		return {
+			total: bmKeys.length,
+			uploaded: bmKeys.filter((k) => k in toWrite).length,
+			downloaded: bmKeys.filter((k) => !(localEntries[k] && localEntries[k].kind === "bm")).length,
+		};
 	}
 
-	// Kopiert den aktuellen Sync-Stand in den lokalen Speicher und beendet die Nutzung von Sync.
-	// Die Daten im Sync-Speicher selbst bleiben bestehen.
+	// Kopiert den aktuellen Sync-Stand (inkl. Grabsteinen) in den lokalen Speicher und beendet die
+	// Nutzung von Sync. Die Daten im Sync-Speicher selbst bleiben bestehen.
 	async function disableSync() {
 		const meta = await getMeta();
 		if (!meta.syncEnabled) return;
 
 		const [remote, localAll] = await Promise.all([browser.storage.sync.get(null), local.get(null)]);
 
-		const items = {};
-		for (const [k, v] of Object.entries(remote)) {
-			const s = storedEntry(k, v);
-			if (s) items[k] = s;
-		}
+		const items = valuesOf(entriesFrom(remote));
 		items[PREFS_KEY] = sanitizePrefs(remote[PREFS_KEY]);
 
 		const stale = Object.keys(localAll).filter((k) => k.startsWith(BM_PREFIX) && !(k in items));
@@ -375,55 +419,63 @@ const YTFB = (() => {
 	}
 
 	// mode "merge":   neue hinzufügen, vorhandene nur bei neuerem Datum überschreiben
-	// mode "replace": Bestand durch den Dateiinhalt ersetzen (inkl. Einstellungen aus der Datei)
+	// mode "replace": Bestand durch den Dateiinhalt ersetzen (inkl. Einstellungen aus der Datei);
+	//                 nicht enthaltene Lesezeichen werden per Grabstein gelöscht
+	// Ein Import stellt auch gelöschte Lesezeichen wieder her – das ist eine bewusste Aktion.
 	async function applyImport(parsed, mode) {
 		if (mode !== "merge" && mode !== "replace") throw new Error("Unknown import mode");
 
 		const meta = await getMeta();
 		const area = meta.syncEnabled ? browser.storage.sync : local;
-		const existing = bookmarksFrom(await area.get(null));
-		const currentPrefs = sanitizePrefs((await area.get(PREFS_KEY))[PREFS_KEY]);
+		const raw = await area.get(null);
+		const existing = bookmarksFrom(raw);
+		const currentPrefs = sanitizePrefs(raw[PREFS_KEY]);
+		const now = Date.now();
 
-		const next = {};
-		if (mode === "merge") {
-			for (const [id, bm] of Object.entries(existing)) next[BM_PREFIX + id] = toStored(bm);
-		}
-
+		const final = valuesOf(entriesFrom(raw));   // Stand nach dem Import (Lesezeichen + Grabsteine)
 		const toWrite = {};
-		let added = 0, updated = 0;
+		let added = 0, updated = 0, removed = 0;
+
 		for (const bm of parsed.bookmarks) {
 			const key = BM_PREFIX + bm.videoId;
 			const stored = toStored(bm);
 			const ex = existing[bm.videoId];
 			if (!ex) {
-				next[key] = toWrite[key] = stored;
+				final[key] = toWrite[key] = stored;
 				added++;
 			} else if (mode === "merge" ? bm.savedAt > ex.savedAt : JSON.stringify(stored) !== JSON.stringify(toStored(ex))) {
-				next[key] = toWrite[key] = stored;
+				final[key] = toWrite[key] = stored;
 				updated++;
-			} else {
-				next[key] = stored;
 			}
 		}
 
-		const toRemove = [];
 		if (mode === "replace") {
+			const incoming = new Set(parsed.bookmarks.map((bm) => bm.videoId));
 			for (const id of Object.keys(existing)) {
-				if (!(BM_PREFIX + id in next)) toRemove.push(BM_PREFIX + id);
+				if (incoming.has(id)) continue;
+				const key = BM_PREFIX + id;
+				final[key] = toWrite[key] = { deletedAt: now };
+				removed++;
 			}
 		}
 
 		const prefs = mode === "replace" && parsed.prefs ? parsed.prefs : null;
 		if (prefs) toWrite[PREFS_KEY] = prefs;
 
+		const stale = expiredTombstones(entriesFrom(final), now);
+		for (const k of stale) {
+			delete final[k];
+			delete toWrite[k];
+		}
+
 		if (meta.syncEnabled) {
-			const m = measure({ ...next, [PREFS_KEY]: prefs || currentPrefs });
+			const m = measure({ ...final, [PREFS_KEY]: prefs || currentPrefs });
 			if (!fitsSync(m)) throw quotaError(m);
 		}
 
 		if (Object.keys(toWrite).length) await area.set(toWrite);
-		if (toRemove.length) await area.remove(toRemove);
-		return { added, updated, removed: toRemove.length };
+		if (stale.length) await area.remove(stale);
+		return { added, updated, removed };
 	}
 
 	return {
