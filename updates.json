@@ -9,6 +9,10 @@
 				{
 					"version": "0.7.0",
 					"update_link": "https://raw.githubusercontent.com/mwareslicer/yt-feed-bookmark/master/releases/yt-feed-bookmark-0.7.0.xpi"
+				},
+				{
+					"version": "0.7.1",
+					"update_link": "https://raw.githubusercontent.com/mwareslicer/yt-feed-bookmark/master/releases/yt-feed-bookmark-0.7.1.xpi"
 				}
 			]
 		}
